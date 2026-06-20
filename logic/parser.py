@@ -1,5 +1,6 @@
 from .config import Config
 from .graph import Graph
+from typing import List
 
 class IncorrectUsageError(Exception):
     pass
@@ -15,7 +16,7 @@ class Parser:
             exit(1)
 
     def _get_nb_drones(self) -> int:
-        while self.lines[0].startswith("#"):
+        while self.lines[0].startswith("#") or len(self.lines[0]) == 0:
             del self.lines[0]
         line = split(self.lines[0](": ")
         if line[0] != "nb_drones":
@@ -31,6 +32,9 @@ class Parser:
             raise IncorrectUsageError("The number of drones should be > 0")
         else:
             return nb_drones
+
+    def _get_zones(self) -> List[Zone]:
+        pass
 
     def get_config(self) -> Config:
         try:
