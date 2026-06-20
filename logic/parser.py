@@ -1,0 +1,50 @@
+from .config import Config
+from .graph import Graph
+
+class IncorrectUsageError(Exception):
+    pass
+
+
+class Parser:
+    def __init__(self, filename: str) -> None:
+        try:
+            with open(filename) as f:
+                self.lines = f.readlines()
+        except FileNotFoundError:
+            print(f"{filename} not found, sorry")
+            exit(1)
+
+    def _get_nb_drones(self) -> int:
+        while self.lines[0].startswith("#"):
+            del self.lines[0]
+        line = split(self.lines[0](": ")
+        if line[0] != "nb_drones":
+            raise IncorrectUsageError(
+                                        "The first line should contain
+                                        'nb_drones'"
+                                     )
+        try:
+            nb_drones = int(line[1])
+        except ValueError:
+            raise()
+        if nb_drones <= 0:
+            raise IncorrectUsageError("The number of drones should be > 0")
+        else:
+            return nb_drones
+
+    def get_config(self) -> Config:
+        try:
+            nb_drones = self._get_nb_drones()
+        except Exception:
+            raise()
+        try:
+            zones = self._get_zones()
+        except Exception:
+            raise()
+        try:
+            connections = self._get_connections()
+        except Exception:
+            raise()
+        graph = Graph(zones, connections)
+        config = Config(nb_drones, graph)
+        return config
