@@ -31,10 +31,15 @@ class Parser:
         if nb_drones <= 0:
             raise IncorrectUsageError("The number of drones should be > 0")
         else:
+            del self.lines[0]
             return nb_drones
 
     def _get_zones(self) -> List[Zone]:
-
+        zones = list()
+        while (not self.lines[0].startswith("end_hub")) and (len(self.lines > 0)):
+            if self.lines[0].startswith("#") or len(self.lines[0]) == 0:
+                del self.lines[0]
+            pass
 
     def get_config(self) -> Config:
         try:
