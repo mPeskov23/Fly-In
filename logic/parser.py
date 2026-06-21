@@ -34,7 +34,7 @@ class Parser:
             return nb_drones
 
     def _get_zones(self) -> List[Zone]:
-        pass
+
 
     def get_config(self) -> Config:
         try:
