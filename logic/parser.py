@@ -1,9 +1,9 @@
-from typing import List, Dict
+from typing import Dict, List
 
 from .config import Config
 from .connection import Connection
 from .graph import Graph
-from .zone import Zone
+from .zone import Zone, ZoneType
 
 
 class IncorrectUsageError(Exception):
@@ -40,7 +40,7 @@ class Parser:
         for field in metadata.split(" "):
             name, data = field.split("=")
             metadata_dict[name] = data
-        return  metadata_dict
+        return metadata_dict
 
     def _parse_zone(self, zone_str: str) -> Zone:
         try:
@@ -54,8 +54,14 @@ class Parser:
                 if len(fields) == 4:
                     metadata = fields[3].lstrip("[").rstrip("]")
                     metadata_dict = self._parse_zone_metadata(metadata)
-                    if 'zone' in metadata_dict.keys():
-                        type:
+                    if "zone" in metadata_dict.keys():
+                        zone = ZoneType.NORMAL
+                        if metadata_dict["zone"] == "restricted":
+                            zone = ZoneType.RESTRICTED
+                        elif metadata_dict["zone"] == "blocked":
+                            zone = ZoneType.BLOCKED
+                        elif metadata_dict["zone"] == "priority":
+                            zone = ZoneType.PRIORITY
 
         except Exception:
             raise IncorrectUsageError("Hub fields should be separated by space")
