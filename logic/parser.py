@@ -1,8 +1,9 @@
+from typing import List, Dict
+
 from .config import Config
+from .connection import Connection
 from .graph import Graph
 from .zone import Zone
-from .connection import Connection
-from typing import List
 
 
 class IncorrectUsageError(Exception):
@@ -23,10 +24,7 @@ class Parser:
             del self.lines[0]
         line = self.lines[0].split(": ")
         if line[0] != "nb_drones":
-            raise IncorrectUsageError(
-                "The first line should contain"
-                "'nb_drones'"
-                                     )
+            raise IncorrectUsageError("The first line should contain'nb_drones'")
         try:
             nb_drones = int(line[1])
         except ValueError:
@@ -37,19 +35,30 @@ class Parser:
             del self.lines[0]
             return nb_drones
 
+    def _parse_zone_metadata(self, metadata: str) -> Dict[str, str]:
+        metadata_dict = dict()
+        for field in metadata.split(" "):
+            name, data = field.split("=")
+            metadata_dict[name] = data
+        return  metadata_dict
+
     def _parse_zone(self, zone_str: str) -> Zone:
         try:
             fields = zone_str.split(" ")
-            if len(fields) >= 3:
+            if len(fields) >= 3 and len(fields) < 5:
                 name = fields[0]
-                if ('-' in name):
+                if "-" in name:
                     raise IncorrectUsageError("Hub names should not contain dashes")
                 x_coord = fields[1]
                 y_coord = fields[2]
-                if
+                if len(fields) == 4:
+                    metadata = fields[3].lstrip("[").rstrip("]")
+                    metadata_dict = self._parse_zone_metadata(metadata)
+                    if 'zone' in metadata_dict.keys():
+                        type:
+
         except Exception:
             raise IncorrectUsageError("Hub fields should be separated by space")
-
 
     def _get_zones(self) -> List[Zone]:
         zones: List[Zone] = []
