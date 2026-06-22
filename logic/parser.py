@@ -21,7 +21,7 @@ class Parser:
     def _get_nb_drones(self) -> int:
         while self.lines[0].startswith("#") or len(self.lines[0]) == 0:
             del self.lines[0]
-        line = split(self.lines[0](": "))
+        line = self.lines[0].split(": ")
         if line[0] != "nb_drones":
             raise IncorrectUsageError(
                 "The first line should contain"
@@ -37,12 +37,43 @@ class Parser:
             del self.lines[0]
             return nb_drones
 
+    def _parse_zone(self, zone_str: str) -> Zone:
+        try:
+            fields = zone_str.split(" ")
+            if len(fields) >= 3:
+                name = fields[0]
+                if ('-' in name):
+                    raise IncorrectUsageError("Hub names should not contain dashes")
+                x_coord = fields[1]
+                y_coord = fields[2]
+                if
+        except Exception:
+            raise IncorrectUsageError("Hub fields should be separated by space")
+
+
     def _get_zones(self) -> List[Zone]:
         zones: List[Zone] = []
-        while (not self.lines[0].startswith("end_hub")) and (len(self.lines > 0)):
+        start_found = False
+        end_found = False
+        while (not self.lines[0].startswith("connection")) and (len(self.lines) > 0):
             if self.lines[0].startswith("#") or len(self.lines[0]) == 0:
                 del self.lines[0]
-            pass
+            try:
+                line = self.lines[0].split(": ")
+            except Exception:
+                raise IncorrectUsageError("Incorrect format for hub")
+            if line[0] == "start_hub":
+                if start_found:
+                    raise IncorrectUsageError("Start hub appears more than once")
+                else:
+                    start_found = True
+            elif line[0] == "end_hub":
+                if end_found:
+                    raise IncorrectUsageError("End hub appears more than once")
+                else:
+                    end_found = True
+            zone = self._parse_zone(line[1])
+
         return zones
 
     def _get_connections(self) -> List[Connection]:
