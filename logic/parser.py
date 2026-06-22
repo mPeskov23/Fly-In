@@ -62,7 +62,11 @@ class Parser:
                             zone = ZoneType.BLOCKED
                         elif metadata_dict["zone"] == "priority":
                             zone = ZoneType.PRIORITY
-
+                        else:
+                            zone = ZoneType.NORMAL
+                    if 'color' in metadata_dict.keys():
+                        color = metadata_dict['color']
+                    if 'max_drones'
         except Exception:
             raise IncorrectUsageError("Hub fields should be separated by space")
 
