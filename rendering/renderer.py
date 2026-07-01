@@ -66,8 +66,8 @@ class Renderer:
     def __init__(
         self,
         config: Config,
-        width: int = 720,
-        height: int = 500,
+        width: int = 1280,
+        height: int = 720,
         turn_delay_ms: int = 600,
     ) -> None:
         """Initialise the Renderer and open the pygame window.
