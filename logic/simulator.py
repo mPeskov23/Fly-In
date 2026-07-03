@@ -192,7 +192,7 @@ class Simulator:
             # Each drone departs on its natural turn (no pre-delay needed —
             # Space-Time Dijkstra will insert waits at the start automatically
             # if the first zone is already reserved).
-            schedule = planner.plan(start_turn=i * 3)
+            schedule = planner.plan(start_turn=i)
 
             if schedule is None:
                 # Fallback: spatial path (the Scheduler will handle conflicts).
