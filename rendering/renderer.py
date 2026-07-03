@@ -1,18 +1,7 @@
 """Pygame-based renderer for the Fly-In drone routing simulation.
 
 Renders the graph network (zones + connections) and animates drone positions
-turn by turn.  The display pauses briefly between turns so the movement is
-human-readable.
-
-Colour mapping for zone types:
-  START    → green
-  END      → gold
-  NORMAL   → steelblue
-  PRIORITY → mediumpurple
-  RESTRICTED → orangered
-  BLOCKED  → dimgray
-
-Drones are drawn as small circles labelled with their ID.
+smoothly at 30-60 FPS between turns.
 """
 
 from typing import Dict, List, Optional, Tuple
@@ -53,14 +42,14 @@ class Renderer:
     """Pygame-based visual representation of the simulation.
 
     The renderer converts graph coordinates (integer x, y from the map file)
-    to screen pixels, draws zones and connections, then overlays drone
-    positions for each simulation turn.
+    to screen pixels, draws zones and connections, then smoothly animates drone
+    positions between simulation turns.
 
     Attributes:
         config: Parsed configuration (graph + nb_drones).
         width: Window width in pixels.
         height: Window height in pixels.
-        turn_delay_ms: Milliseconds to wait between turns.
+        turn_delay_ms: Milliseconds allocated per turn animation.
     """
 
     def __init__(
@@ -76,7 +65,7 @@ class Renderer:
             config: Parsed simulation config.
             width: Window width in pixels.
             height: Window height in pixels.
-            turn_delay_ms: Pause duration between turns (ms).
+            turn_delay_ms: Duration of each turn transition (ms).
         """
         self.config = config
         self.graph: Graph = config.graph
@@ -94,6 +83,9 @@ class Renderer:
 
         # Pre-compute screen coordinates from zone graph coords
         self._screen_pos: Dict[str, Tuple[int, int]] = self._compute_layout()
+
+        # Track historical drone screen positions for smooth interpolation
+        self._drone_positions: Dict[int, Tuple[float, float]] = {}
 
     # ------------------------------------------------------------------
     # Layout
@@ -131,6 +123,48 @@ class Renderer:
 
         return result
 
+    def _compute_target_positions(self, drones: List[Drone]) -> Dict[int, Tuple[float, float]]:
+        """Compute the layout destinations for drones in the current turn.
+
+        Handles grouping offsets to avoid overlaps, and captures drones
+        that just became delivered so they smoothly transition to the END zone.
+        """
+        from collections import defaultdict
+        grouped: Dict[str, List[Drone]] = defaultdict(list)
+        delivered_just_now: List[Drone] = []
+
+        for drone in drones:
+            if not drone.is_delivered:
+                grouped[drone.current_zone.name].append(drone)
+            elif drone.drone_id in self._drone_positions:
+                # The drone was active on the last turn, but is now marked as delivered.
+                # Animate it moving into the END zone during this turn.
+                delivered_just_now.append(drone)
+
+        target_positions: Dict[int, Tuple[float, float]] = {}
+
+        # 1. Active drones grouped by zone
+        for zone_name, zone_drones in grouped.items():
+            base = self._screen_pos[zone_name]
+            for i, drone in enumerate(zone_drones):
+                offset_x = (i - len(zone_drones) // 2) * 14
+                offset_y = -30
+                dx = base[0] + offset_x
+                dy = base[1] + offset_y
+                target_positions[drone.drone_id] = (float(dx), float(dy))
+
+        # 2. Drones arriving at the END zone this turn
+        if self.graph.end and delivered_just_now:
+            base = self._screen_pos[self.graph.end.name]
+            for i, drone in enumerate(delivered_just_now):
+                offset_x = (i - len(delivered_just_now) // 2) * 14
+                offset_y = -30
+                dx = base[0] + offset_x
+                dy = base[1] + offset_y
+                target_positions[drone.drone_id] = (float(dx), float(dy))
+
+        return target_positions
+
     # ------------------------------------------------------------------
     # Drawing primitives
     # ------------------------------------------------------------------
@@ -156,25 +190,19 @@ class Renderer:
             lbl = self._font_zone.render(zone.name, True, _LABEL_COLOUR)
             self.screen.blit(lbl, (pos[0] - lbl.get_width() // 2, pos[1] + radius + 3))
 
-    def _draw_drones(self, drones: List[Drone]) -> None:
-        # Group drones by their current zone position to avoid overlap
-        from collections import defaultdict
-        grouped: Dict[str, List[Drone]] = defaultdict(list)
-        for drone in drones:
-            if not drone.is_delivered:
-                grouped[drone.current_zone.name].append(drone)
+    def _draw_drones_interpolated(self, target_positions: Dict[int, Tuple[float, float]], t: float) -> None:
+        """Render drones at positions interpolated between start and target positions."""
+        for drone_id, target_pos in target_positions.items():
+            start_pos = self._drone_positions.get(drone_id, target_pos)
 
-        for zone_name, zone_drones in grouped.items():
-            base = self._screen_pos[zone_name]
-            for i, drone in enumerate(zone_drones):
-                # Spread multiple drones in a small arc around the zone centre
-                offset_x = (i - len(zone_drones) // 2) * 14
-                offset_y = -30
-                dx = base[0] + offset_x
-                dy = base[1] + offset_y
-                pygame.draw.circle(self.screen, _DRONE_COLOUR, (dx, dy), 9)
-                lbl = self._font_drone.render(str(drone.drone_id), True, _DRONE_LABEL_COLOUR)
-                self.screen.blit(lbl, (dx - lbl.get_width() // 2, dy - lbl.get_height() // 2))
+            # Linear interpolation (LERP)
+            x = start_pos[0] + (target_pos[0] - start_pos[0]) * t
+            y = start_pos[1] + (target_pos[1] - start_pos[1]) * t
+
+            dx, dy = int(x), int(y)
+            pygame.draw.circle(self.screen, _DRONE_COLOUR, (dx, dy), 9)
+            lbl = self._font_drone.render(str(drone_id), True, _DRONE_LABEL_COLOUR)
+            self.screen.blit(lbl, (dx - lbl.get_width() // 2, dy - lbl.get_height() // 2))
 
     def _draw_hud(self, turn: int, total_turns: Optional[int], tokens: str) -> None:
         """Render the heads-up display with turn count and latest movement tokens."""
@@ -197,10 +225,10 @@ class Renderer:
         tokens: str,
         total_turns: Optional[int] = None,
     ) -> bool:
-        """Draw the current simulation state and pause briefly.
+        """Draw the transition state smoothly over multiple frames.
 
         Args:
-            drones: All Drone objects (delivered ones are filtered out).
+            drones: All Drone objects.
             turn_number: The 1-based turn number to display.
             tokens: Movement token string for the HUD.
             total_turns: Optional total turn count for progress display.
@@ -208,21 +236,56 @@ class Renderer:
         Returns:
             False if the user closed the window (quit event), True otherwise.
         """
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                pygame.quit()
-                return False
-            if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-                pygame.quit()
-                return False
+        target_positions = self._compute_target_positions(drones)
 
+        # Fallback if initial rendering positions weren't populated
+        if not self._drone_positions:
+            self._drone_positions = target_positions.copy()
+
+        clock = pygame.time.Clock()
+        duration_ms = self.turn_delay_ms
+        elapsed_ms = 0
+
+        # High frame-rate animation loop
+        while elapsed_ms < duration_ms:
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    pygame.quit()
+                    return False
+                if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                    pygame.quit()
+                    return False
+
+            t = min(1.0, elapsed_ms / duration_ms) if duration_ms > 0 else 1.0
+
+            self._draw_background()
+            self._draw_connections()
+            self._draw_zones()
+            self._draw_drones_interpolated(target_positions, t)
+            self._draw_hud(turn_number, total_turns, tokens)
+            pygame.display.flip()
+
+            dt = clock.tick(60)  # Caps rendering at 60 FPS
+            elapsed_ms += dt
+
+            if duration_ms == 0:
+                break
+
+        # Render one final absolute frame at t=1.0 to guarantee correct placement
         self._draw_background()
         self._draw_connections()
         self._draw_zones()
-        self._draw_drones(drones)
+        self._draw_drones_interpolated(target_positions, 1.0)
         self._draw_hud(turn_number, total_turns, tokens)
         pygame.display.flip()
-        pygame.time.wait(self.turn_delay_ms)
+
+        # Save current target positions to serve as the start positions for the next turn.
+        # Only retain non-delivered drones so delivered drones naturally vanish after arriving.
+        self._drone_positions = {
+            d.drone_id: target_positions[d.drone_id]
+            for d in drones if not d.is_delivered and d.drone_id in target_positions
+        }
+
         return True
 
     def render_initial(self, drones: List[Drone]) -> bool:
@@ -234,6 +297,7 @@ class Renderer:
         Returns:
             False if the user closed the window, True otherwise.
         """
+        self._drone_positions = self._compute_target_positions(drones)
         return self.render_turn(drones, 0, "Starting positions…")
 
     def wait_for_close(self) -> None:
