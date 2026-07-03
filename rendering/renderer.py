@@ -13,7 +13,6 @@ from logic.drone import Drone
 from logic.graph import Graph
 from logic.zone import ZoneType
 
-
 # ---------------------------------------------------------------------------
 # Colour palette (RGB)
 # ---------------------------------------------------------------------------
@@ -25,18 +24,19 @@ _DRONE_COLOUR = (255, 220, 50)
 _DRONE_LABEL_COLOUR = (20, 20, 20)
 
 _ZONE_COLOURS: Dict[ZoneType, Tuple[int, int, int]] = {
-    ZoneType.START:      (60, 179, 60),
-    ZoneType.END:        (212, 175, 55),
-    ZoneType.NORMAL:     (70, 130, 180),
-    ZoneType.PRIORITY:   (147, 112, 219),
+    ZoneType.START: (60, 179, 60),
+    ZoneType.END: (212, 175, 55),
+    ZoneType.NORMAL: (70, 130, 180),
+    ZoneType.PRIORITY: (147, 112, 219),
     ZoneType.RESTRICTED: (220, 80, 40),
-    ZoneType.BLOCKED:    (90, 90, 90),
+    ZoneType.BLOCKED: (90, 90, 90),
 }
 
 
 # ---------------------------------------------------------------------------
 # Renderer
 # ---------------------------------------------------------------------------
+
 
 class Renderer:
     """Pygame-based visual representation of the simulation.
@@ -123,13 +123,16 @@ class Renderer:
 
         return result
 
-    def _compute_target_positions(self, drones: List[Drone]) -> Dict[int, Tuple[float, float]]:
+    def _compute_target_positions(
+        self, drones: List[Drone]
+    ) -> Dict[int, Tuple[float, float]]:
         """Compute the layout destinations for drones in the current turn.
 
         Handles grouping offsets to avoid overlaps, and captures drones
         that just became delivered so they smoothly transition to the END zone.
         """
         from collections import defaultdict
+
         grouped: Dict[str, List[Drone]] = defaultdict(list)
         delivered_just_now: List[Drone] = []
 
@@ -182,15 +185,17 @@ class Renderer:
     def _draw_zones(self) -> None:
         for zone in self.graph.zones:
             pos = self._screen_pos[zone.name]
-            colour = _ZONE_COLOURS.get(zone.zone_type, (100, 100, 100))
+            color = zone.color
             radius = 22 if zone.zone_type in (ZoneType.START, ZoneType.END) else 18
-            pygame.draw.circle(self.screen, colour, pos, radius)
+            pygame.draw.circle(self.screen, color, pos, radius)
             pygame.draw.circle(self.screen, _LABEL_COLOUR, pos, radius, 2)
             # Zone name label
             lbl = self._font_zone.render(zone.name, True, _LABEL_COLOUR)
             self.screen.blit(lbl, (pos[0] - lbl.get_width() // 2, pos[1] + radius + 3))
 
-    def _draw_drones_interpolated(self, target_positions: Dict[int, Tuple[float, float]], t: float) -> None:
+    def _draw_drones_interpolated(
+        self, target_positions: Dict[int, Tuple[float, float]], t: float
+    ) -> None:
         """Render drones at positions interpolated between start and target positions."""
         for drone_id, target_pos in target_positions.items():
             start_pos = self._drone_positions.get(drone_id, target_pos)
@@ -202,7 +207,9 @@ class Renderer:
             dx, dy = int(x), int(y)
             pygame.draw.circle(self.screen, _DRONE_COLOUR, (dx, dy), 9)
             lbl = self._font_drone.render(str(drone_id), True, _DRONE_LABEL_COLOUR)
-            self.screen.blit(lbl, (dx - lbl.get_width() // 2, dy - lbl.get_height() // 2))
+            self.screen.blit(
+                lbl, (dx - lbl.get_width() // 2, dy - lbl.get_height() // 2)
+            )
 
     def _draw_hud(self, turn: int, total_turns: Optional[int], tokens: str) -> None:
         """Render the heads-up display with turn count and latest movement tokens."""
@@ -283,7 +290,8 @@ class Renderer:
         # Only retain non-delivered drones so delivered drones naturally vanish after arriving.
         self._drone_positions = {
             d.drone_id: target_positions[d.drone_id]
-            for d in drones if not d.is_delivered and d.drone_id in target_positions
+            for d in drones
+            if not d.is_delivered and d.drone_id in target_positions
         }
 
         return True
