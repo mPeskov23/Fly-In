@@ -131,44 +131,26 @@ class SpaceTimeDijkstra:
         self,
         start_turn: int,
     ) -> Optional[List[Tuple[Zone, int]]]:
-        """Run Dijkstra in (zone, turn) space.
-
-        State: (cost_so_far, turn, zone_name)
-        Transitions from (zone Z, turn T):
-          1. Move to neighbour N at turn T+cost(N) — if capacity allows.
-          2. Wait at Z: stay until turn T+1 — if zone has remaining capacity.
-          3. Restricted-zone transit: commit to connection at turn T,
-             arrive at N at turn T+2 — if both turns are free.
-
-        Args:
-            start_turn: Turn at which this drone starts moving.
-
-        Returns:
-            Sequence of (Zone, turn) pairs, or None.
-        """
+        """Run Dijkstra in (zone, turn) space, minimizing arrival turn first."""
         start = self.graph.start
         end = self.graph.end
 
-        # Best known arrival cost at (zone_name, turn).
-        dist: Dict[Tuple[str, int], float] = {}
-
-        # Predecessor map for path reconstruction.
+        best: Dict[Tuple[str, int], Tuple[int, float]] = {}
         prev: Dict[Tuple[str, int], Optional[Tuple[str, int]]] = {}
 
-        # Min-heap: (cost, tie_breaker, zone_name, turn)
         heap: List[tuple] = []
         counter = 0
 
         init_key: Tuple[str, int] = (start.name, start_turn)
-        dist[init_key] = 0.0
+        best[init_key] = (start_turn, 0.0)
         prev[init_key] = None
-        heapq.heappush(heap, (0.0, counter, start.name, start_turn))
+        heapq.heappush(heap, (start_turn, 0.0, 0, counter, start.name, start_turn))
         counter += 1
 
         visited: Set[Tuple[str, int]] = set()
 
         while heap:
-            cost, _, zone_name, turn = heapq.heappop(heap)
+            turn, cost, _tb, _, zone_name, _ = heapq.heappop(heap)
             state: Tuple[str, int] = (zone_name, turn)
 
             if state in visited:
@@ -183,7 +165,6 @@ class SpaceTimeDijkstra:
 
             current_zone = self._zone_map[zone_name]
 
-            # ---- Transition 1: Move to a neighbour -------------------------
             for neighbour in self.graph.neighbours(current_zone):
                 if neighbour.zone_type == ZoneType.BLOCKED:
                     continue
@@ -194,60 +175,42 @@ class SpaceTimeDijkstra:
 
                 move_cost = neighbour.zone_type.movement_cost
                 arrive_turn = turn + move_cost
-
                 if arrive_turn > self.max_turns:
                     continue
 
                 if neighbour.zone_type == ZoneType.RESTRICTED:
-                    # 2-turn transit: drone is on the connection at 'turn'
-                    # and arrives at neighbour at 'turn+2'.
                     if not self._conn_free(conn.name, turn):
                         continue
                     if not self._zone_free(neighbour.name, arrive_turn):
                         continue
-                    # The source zone is freed at 'turn' (drone departs).
-                    new_cost = cost + move_cost
-                    new_state: Tuple[str, int] = (neighbour.name, arrive_turn)
-                    if new_cost < dist.get(new_state, float("inf")):
-                        dist[new_state] = new_cost
-                        prev[new_state] = state
-                        tb = 0 if neighbour.zone_type == ZoneType.PRIORITY else 1
-                        heapq.heappush(
-                            heap, (new_cost, tb * 10000 + counter, neighbour.name, arrive_turn)
-                        )
-                        counter += 1
                 else:
-                    # 1-turn move.
                     if not self._zone_free(neighbour.name, arrive_turn):
                         continue
                     if not self._conn_free(conn.name, turn):
                         continue
-                    new_cost = cost + move_cost
-                    new_state = (neighbour.name, arrive_turn)
-                    if new_cost < dist.get(new_state, float("inf")):
-                        dist[new_state] = new_cost
-                        prev[new_state] = state
-                        tb = 0 if neighbour.zone_type == ZoneType.PRIORITY else 1
-                        heapq.heappush(
-                            heap, (new_cost, tb * 10000 + counter, neighbour.name, arrive_turn)
-                        )
-                        counter += 1
 
-            # ---- Transition 2: Wait in place -------------------------------
-            # Only wait if the zone will still have capacity at turn+1
-            # AND the drone is not at the end zone (no point waiting there).
-            if zone_name != end.name and self._zone_free_for_wait(zone_name, turn):
-                wait_state: Tuple[str, int] = (zone_name, turn + 1)
-                if cost < dist.get(wait_state, float("inf")):
-                    dist[wait_state] = cost  # waiting costs 0 extra turns
-                    prev[wait_state] = state
+                new_state: Tuple[str, int] = (neighbour.name, arrive_turn)
+                new_cost = cost + move_cost
+                candidate = (arrive_turn, new_cost)
+                if candidate < best.get(new_state, (self.max_turns + 1, float("inf"))):
+                    best[new_state] = candidate
+                    prev[new_state] = state
+                    tb = 0 if neighbour.zone_type == ZoneType.PRIORITY else 1
                     heapq.heappush(
-                        heap, (cost, 10000 + counter, zone_name, turn + 1)
+                        heap, (arrive_turn, new_cost, tb, counter, neighbour.name, arrive_turn)
                     )
                     counter += 1
 
-        return None
+            if zone_name != end.name and self._zone_free_for_wait(zone_name, turn):
+                wait_state: Tuple[str, int] = (zone_name, turn + 1)
+                candidate = (turn + 1, cost)
+                if candidate < best.get(wait_state, (self.max_turns + 1, float("inf"))):
+                    best[wait_state] = candidate
+                    prev[wait_state] = state
+                    heapq.heappush(heap, (turn + 1, cost, 1, counter, zone_name, turn + 1))
+                    counter += 1
 
+        return None
     # ------------------------------------------------------------------
     # Reservation helpers
     # ------------------------------------------------------------------

@@ -162,7 +162,12 @@ class Scheduler:
                 conn.current_drones += 1
                 drone.transit_connection = conn
                 drone.transit_destination = next_zone
-                drone.transit_remaining = next_zone.zone_type.movement_cost
+                # The commit turn (this turn) is already the first of the
+                # movement_cost turns spent in flight, so only
+                # movement_cost - 1 further decrements are needed before
+                # arrival. Without the "- 1", a restricted move silently
+                # costs one extra real turn beyond its stated movement cost.
+                drone.transit_remaining = next_zone.zone_type.movement_cost - 1
                 drone.state = DroneState.IN_TRANSIT
                 # Emit the connection token for this turn
                 tokens.append(drone.movement_token(conn.name))

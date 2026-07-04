@@ -220,22 +220,16 @@ class Simulator:
             schedule: Ordered list of (Zone, turn) pairs.
 
         Returns:
-            Plain list of Zone objects (the path to follow), starting at the
-            zone immediately AFTER the start zone.
+            Plain list of Zone objects (the path to follow), INCLUDING the
+            start zone as the first element. ``Drone.assign_path`` expects
+            the current zone to be present at index 0 and strips it exactly
+            once — the schedule's turn-0 start entry must therefore be kept
+            here, otherwise a drone scheduled to wait at the start zone
+            loses one of its planned wait turns (the two trims would
+            otherwise overlap and silently eat a delay, desynchronising the
+            drone from the reservation table built during planning).
         """
-        # Skip the first entry (start zone, turn 0); the Scheduler already
-        # places every drone at the start zone.
-        zones: List[Zone] = []
-        prev_zone = schedule[0][0] if schedule else None
-        for zone, _turn in schedule[1:]:
-            if zone is prev_zone:
-                # Wait step — insert a duplicate so the Scheduler's
-                # "next is current" guard consumes one wait turn.
-                zones.append(zone)
-            else:
-                zones.append(zone)
-            prev_zone = zone
-        return zones
+        return [zone for zone, _turn in schedule]
 
     # ------------------------------------------------------------------
     # Single-path fallback
