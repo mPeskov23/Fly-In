@@ -35,7 +35,7 @@ Limitations
 """
 
 import heapq
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple, Any
 
 from .graph import Graph
 from .zone import Zone, ZoneType
@@ -138,7 +138,7 @@ class SpaceTimeDijkstra:
         best: Dict[Tuple[str, int], Tuple[int, float]] = {}
         prev: Dict[Tuple[str, int], Optional[Tuple[str, int]]] = {}
 
-        heap: List[tuple] = []
+        heap: List[Tuple[Any, Any, Any, Any, Any, Any]] = []
         counter = 0
 
         init_key: Tuple[str, int] = (start.name, start_turn)
