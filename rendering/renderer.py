@@ -185,7 +185,13 @@ class Renderer:
     def _draw_zones(self) -> None:
         for zone in self.graph.zones:
             pos = self._screen_pos[zone.name]
-            if zone.color is not None:
+            if zone.color == "rainbow":
+                # Cycle the hue from 0 to 359 based on the current time
+                time_ms = pygame.time.get_ticks()
+                hue = (time_ms // 10) % 360
+                color = pygame.Color(0)
+                color.hsla = (hue, 100, 50, 100)
+            elif zone.color is not None:
                 try:
                     color = pygame.Color(zone.color)
                 except ValueError:
