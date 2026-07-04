@@ -22,7 +22,7 @@ queuing at bottlenecks), the Simulator:
 This produces near-optimal turn counts on maps with parallel structure.
 """
 
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 from .config import Config
 from .drone import Drone
@@ -139,13 +139,6 @@ class Simulator:
             tokens = scheduler.step()
             turn_count += 1
 
-            # Fallback re-plan for any drone that ran out of path unexpectedly.
-            for drone in scheduler.active_drones():
-                if not drone.path and not drone.is_in_transit:
-                    new_path = self._single_path(drone.current_zone)
-                    if new_path:
-                        drone.assign_path(new_path)
-
             turn_outputs.append(" ".join(tokens))
 
         return SimulationResult(turn_outputs, turn_count, self.config.nb_drones)
@@ -187,13 +180,6 @@ class Simulator:
             # if the first zone is already reserved).
             schedule = planner.plan(start_turn=0)
 
-            if schedule is None:
-                # Fallback: spatial path (the Scheduler will handle conflicts).
-                fallback = self._single_path(self.graph.start)
-                if fallback:
-                    result[drone.drone_id] = fallback
-                continue
-
             # Convert (Zone, turn) schedule to a plain zone list.
             # Consecutive entries with the same zone become a wait (the
             # Scheduler's "next_zone is current_zone" guard handles them).
@@ -204,7 +190,7 @@ class Simulator:
 
     @staticmethod
     def _schedule_to_zones(
-        schedule: List[Tuple[Zone, int]]
+        schedule: List[Tuple[Zone, int]] | None
     ) -> List[Zone]:
         """Convert a (Zone, turn) schedule to a plain zone list for the Scheduler.
 
@@ -229,23 +215,10 @@ class Simulator:
             otherwise overlap and silently eat a delay, desynchronising the
             drone from the reservation table built during planning).
         """
-        return [zone for zone, _turn in schedule]
-
-    # ------------------------------------------------------------------
-    # Single-path fallback
-    # ------------------------------------------------------------------
-
-    def _single_path(self, source: Zone) -> Optional[List[Zone]]:
-        """Compute the shortest path from *source* to the end zone (fallback).
-
-        Args:
-            source: Zone to start from.
-
-        Returns:
-            List of zones from source to end (inclusive), or None.
-        """
-        dijkstra = Dijkstra(self.graph)
-        return dijkstra.shortest_path(source, self.graph.end)
+        if schedule is not None:
+            return [zone for zone, _turn in schedule]
+        else:
+            return [Zone("none", -100, -100)]
 
     # ------------------------------------------------------------------
     # Drone creation
