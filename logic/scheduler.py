@@ -59,6 +59,7 @@ class Scheduler:
         # ------------------------------------------------------------------
         # Phase 1: Handle drones already IN_TRANSIT (restricted zones, turn 2)
         # ------------------------------------------------------------------
+        arrived: set[int] = set()
         for drone in self.drones:
             if not drone.is_in_transit:
                 continue
@@ -87,6 +88,7 @@ class Scheduler:
                 # Advance path pointer
                 if drone.path and drone.path[0] is dest:
                     drone.path.pop(0)
+                arrived.add(drone.drone_id)
 
         # ------------------------------------------------------------------
         # Phase 2: Compute "leaving" set — drones that WILL move this turn.
@@ -100,7 +102,7 @@ class Scheduler:
         movers: List[Drone] = []
 
         for drone in self.drones:
-            if drone.is_delivered or drone.is_in_transit:
+            if drone.is_delivered or drone.is_in_transit or drone.drone_id in arrived:
                 continue
             if not drone.path:
                 # No planned path; drone stays put.

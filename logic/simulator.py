@@ -147,8 +147,7 @@ class Simulator:
                     if new_path:
                         drone.assign_path(new_path)
 
-            if tokens:
-                turn_outputs.append(" ".join(tokens))
+            turn_outputs.append(" ".join(tokens))
 
         return SimulationResult(turn_outputs, turn_count, self.config.nb_drones)
 
@@ -192,7 +191,7 @@ class Simulator:
             # Each drone departs on its natural turn (no pre-delay needed —
             # Space-Time Dijkstra will insert waits at the start automatically
             # if the first zone is already reserved).
-            schedule = planner.plan(start_turn=i)
+            schedule = planner.plan(start_turn=0)
 
             if schedule is None:
                 # Fallback: spatial path (the Scheduler will handle conflicts).
