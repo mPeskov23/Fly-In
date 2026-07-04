@@ -185,7 +185,13 @@ class Renderer:
     def _draw_zones(self) -> None:
         for zone in self.graph.zones:
             pos = self._screen_pos[zone.name]
-            color = zone.color
+            if zone.color is not None:
+                try:
+                    color = pygame.Color(zone.color)
+                except ValueError:
+                    color = _ZONE_COLOURS[zone.zone_type]
+            else:
+                color = _ZONE_COLOURS[zone.zone_type]
             radius = 22 if zone.zone_type in (ZoneType.START, ZoneType.END) else 18
             pygame.draw.circle(self.screen, color, pos, radius)
             pygame.draw.circle(self.screen, _LABEL_COLOUR, pos, radius, 2)
