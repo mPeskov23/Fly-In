@@ -287,25 +287,11 @@ class SpaceTimeDijkstra:
         return self._zone_free(zone_name, turn + 1)
 
     def _conn_free(self, conn_name: str, turn: int) -> bool:
-        """Return True if the connection has at least 1 free slot at *turn*.
-
-        Args:
-            conn_name: Canonical connection name (e.g. 'zone_a-zone_b').
-            turn: The turn to check.
-
-        Returns:
-            True if the connection can carry one more drone at *turn*.
-        """
-        # Find the connection object to get max_drones.
-        conn = next(
-            (c for c in self.graph.connections if c.name == conn_name
-             or f"{c.zone_b.name}-{c.zone_a.name}" == conn_name),
-            None,
-        )
-        if conn is None:
+        max_drones = self._conn_capacity.get(conn_name)
+        if max_drones is None:
             return True
         occupied = self.conn_reservations.get((conn_name, turn), 0)
-        return occupied < conn.max_drones
+        return occupied < max_drones
 
     # ------------------------------------------------------------------
     # Commitment

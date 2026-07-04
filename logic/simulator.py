@@ -25,7 +25,6 @@ This produces near-optimal turn counts on maps with parallel structure.
 from typing import Dict, List, Optional, Tuple
 
 from .config import Config
-from .dijkstra import Dijkstra
 from .drone import Drone
 from .graph import Graph
 from .scheduler import Scheduler
@@ -176,11 +175,6 @@ class Simulator:
             Dict mapping drone_id -> zone list (start-inclusive).  The list
             may contain the start zone repeated at the front to encode delays.
         """
-        # Estimate the spatial path cost once to sort drones by priority.
-        spatial = Dijkstra(self.graph)
-        base_path = spatial.shortest_path(self.graph.start, self.graph.end)
-        base_cost = spatial.path_cost(base_path) if base_path else 0
-        _ = base_cost  # all drones have the same start, so cost is identical
 
         # Use one shared planner whose reservation tables grow as we commit.
         planner = SpaceTimeDijkstra(self.graph, max_turns=self.max_turns)
@@ -242,104 +236,6 @@ class Simulator:
                 zones.append(zone)
             prev_zone = zone
         return zones
-
-    # ------------------------------------------------------------------
-    # Channel identification
-    # ------------------------------------------------------------------
-
-    @staticmethod
-    def _find_diverging_bottleneck(
-        candidates: List[List[Zone]], universal: set
-    ) -> str:
-        """Find the LAST universal bottleneck after which paths still diverge.
-
-        Among all universal cap-1 zones whose immediate successors differ
-        across candidates, returns the one that appears LATEST in the path
-        (deepest toward the goal).  This is the true final funnel — the last
-        point where drones commit to a specific independent channel.
-
-        Args:
-            candidates: All candidate paths.
-            universal: Universal cap-1 zone names.
-
-        Returns:
-            Name of the last diverging universal bottleneck, or empty string.
-        """
-        diverging: List[str] = []
-        for uname in universal:
-            successors: set = set()
-            for path in candidates:
-                for i, z in enumerate(path):
-                    if z.name == uname and i + 1 < len(path):
-                        successors.add(path[i + 1].name)
-            if len(successors) > 1:
-                diverging.append(uname)
-
-        if not diverging:
-            return ""
-
-        # Return the diverging node that appears LATEST on average in the paths.
-        def avg_position(uname: str) -> float:
-            positions = []
-            for path in candidates:
-                for i, z in enumerate(path):
-                    if z.name == uname:
-                        positions.append(i)
-            return sum(positions) / len(positions) if positions else 0.0
-
-        return max(diverging, key=avg_position)
-
-    def _select_independent_channels(
-        self,
-        candidates: List[List[Zone]],
-        shared_bottlenecks: set,
-        dijkstra: Dijkstra,
-    ) -> List[List[Zone]]:
-        """Select one representative path per independent routing channel.
-
-        Two paths are the same channel if they take the same successor zone
-        immediately after the diverging universal bottleneck (the last
-        universal cap-1 zone whose successors differ across candidates).
-
-        Args:
-            candidates: All candidate paths (cheapest first).
-            shared_bottlenecks: Universal cap-1 zone names (present on all paths).
-            dijkstra: Dijkstra instance for path cost calculation.
-
-        Returns:
-            One representative (cheapest) path per independent channel.
-        """
-        if not candidates:
-            return []
-
-        # Find the universal bottleneck that acts as the Y-junction.
-        diverge_node = self._find_diverging_bottleneck(
-            candidates, shared_bottlenecks
-        )
-
-        if not diverge_node:
-            return candidates[:1]
-
-        # Group paths by their immediate successor after the diverge node.
-        channel_map: Dict[str, List[int]] = {}
-        for idx, path in enumerate(candidates):
-            successor = "default"
-            for i, z in enumerate(path):
-                if z.name == diverge_node and i + 1 < len(path):
-                    successor = path[i + 1].name
-                    break
-            channel_map.setdefault(successor, []).append(idx)
-
-        selected: List[List[Zone]] = []
-        for indices in channel_map.values():
-            best_idx = min(
-                indices,
-                key=lambda i: dijkstra.path_cost(candidates[i])
-            )
-            selected.append(candidates[best_idx])
-
-        selected.sort(key=lambda p: dijkstra.path_cost(p))
-        return selected if selected else candidates[:1]
 
     # ------------------------------------------------------------------
     # Single-path fallback
